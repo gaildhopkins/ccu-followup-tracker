@@ -138,6 +138,24 @@
   .rounds-section{margin-top:12px; border-top:1px solid var(--border-soft); padding-top:10px;}
   .rounds-section-title{font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.5px; color:var(--text-dim); margin-bottom:4px;}
   .iv-groups-row{display:grid; grid-template-columns:repeat(4, 1fr); column-gap:14px;}
+  .log-btn{font-size:10.5px; font-weight:700; padding:1px 7px; border-radius:10px; border:1px solid var(--teal); color:var(--teal); background:transparent; cursor:pointer; flex-shrink:0; margin-left:4px;}
+  .int-row{display:flex; gap:8px; align-items:flex-start; padding:6px 0; border-bottom:1px solid var(--border); font-size:12.5px;}
+  .int-row .int-main{flex:1; min-width:0;}
+  .int-meta{font-size:11px; color:var(--text-dim);}
+  .int-badge{font-size:10px; font-weight:700; padding:1px 7px; border-radius:10px; text-transform:uppercase;}
+  .int-badge.Accepted{background:var(--teal-bg); color:var(--teal);}
+  .int-badge.Modified{background:var(--amber-bg); color:var(--amber);}
+  .int-badge.Declined{background:var(--red-bg); color:var(--red);}
+  .int-badge.Pending{background:var(--border); color:var(--text-dim);}
+  #int-modal{position:fixed; inset:0; background:rgba(0,0,0,.45); display:none; align-items:flex-start; justify-content:center; z-index:50; overflow:auto; padding:30px 12px;}
+  #int-modal.open{display:flex;}
+  #int-modal .int-dialog{background:var(--panel); color:var(--text); border-radius:12px; padding:16px 18px; width:min(560px, 100%); box-shadow:0 10px 30px rgba(0,0,0,.3);}
+  #int-modal label{display:block; font-size:11px; font-weight:700; text-transform:uppercase; color:var(--text-dim); margin:10px 0 3px;}
+  #int-modal input, #int-modal select, #int-modal textarea{width:100%; box-sizing:border-box;}
+  #int-modal textarea{min-height:64px;}
+  .int-chip-row{display:flex; flex-wrap:wrap; gap:6px;}
+  .int-chip{font-size:12px; padding:4px 9px; border-radius:14px; border:1px solid var(--border); background:transparent; color:var(--text); cursor:pointer;}
+  .int-chip.on{background:var(--teal); border-color:var(--teal); color:#fff;}
   .iv-groups-row.cv-five{grid-template-columns:repeat(3, 1fr); row-gap:10px;}
   .iv-groups-row .rounds-item{flex-wrap:nowrap; align-items:center; gap:6px;}
   .iv-groups-row .rounds-item label{min-width:0; flex:1 1 auto;}
@@ -249,6 +267,7 @@
         <div class="panel-toolbar">
           <button class="btn secondary small" id="rounds-export-btn">Print Today's Rounds</button>
           <button class="btn secondary small" id="export-all-btn">Full Detail Export (All)</button>
+          <button class="btn secondary small" id="int-panel-btn">Intervention Log</button>
           <button class="btn secondary small" id="backup-btn" title="Save all patients to a file on this device">Back Up</button>
           <button class="btn secondary small" id="restore-btn" title="Replace the list with a saved backup file">Restore</button>
           <input type="file" id="restore-file" accept=".json,application/json" style="display:none;">
@@ -270,12 +289,41 @@
       <div style="font-size:11.5px; color:var(--text-dim); margin-top:8px;">Patients stay on this list day to day &mdash; remove only when discharged or transferred off your beds. Review checklist items reset each day but show a hint if confirmed the day before.</div>
     </div>
 
+    <div class="panel" id="int-panel" style="display:none;"></div>
+
     <div id="rounds-list"></div>
   </div>
 
 </main>
 
 <footer>G. Hopkins, RPh | RVH CCU | For Educational Use Only</footer>
+
+<!-- Quick intervention log -->
+<div id="int-modal" role="dialog" aria-modal="true">
+  <div class="int-dialog">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <strong id="int-title">Log intervention</strong>
+      <button class="btn small secondary" id="int-cancel" type="button">Cancel</button>
+    </div>
+    <label>What you did</label>
+    <div class="int-chip-row" id="int-types"></div>
+    <label for="int-drug">Drug / class</label>
+    <input type="text" id="int-drug" placeholder="e.g. apixaban">
+    <label for="int-rec">Recommendation (edit the template)</label>
+    <textarea id="int-rec"></textarea>
+    <label>Outcome</label>
+    <div class="int-chip-row" id="int-outcomes"></div>
+    <div style="display:flex; gap:10px; flex-wrap:wrap;">
+      <div style="flex:2; min-width:150px;"><label for="int-prescriber">Prescriber / team (optional)</label><input type="text" id="int-prescriber" placeholder="e.g. Dr K, CCU team"></div>
+      <div style="flex:1; min-width:110px;"><label for="int-sig">Significance (optional)</label><select id="int-sig"><option value="">—</option><option>Minor</option><option>Moderate</option><option>Major</option></select></div>
+      <div style="flex:1; min-width:80px;"><label for="int-min">Minutes (optional)</label><input type="number" id="int-min" min="0"></div>
+      <div style="flex:1; min-width:80px;"><label for="int-by">Entered by</label><input type="text" id="int-by" placeholder="initials"></div>
+    </div>
+    <div style="margin-top:14px; display:flex; gap:8px; justify-content:flex-end;">
+      <button class="btn" id="int-save" type="button">Save</button>
+    </div>
+  </div>
+</div>
 
 <!-- Populated on demand and shown only when printing -->
 <div id="print-area"></div>
@@ -330,6 +378,8 @@
       });
     }
     s.migratedRounds = true;
+    if(!s.interventionLog) s.interventionLog = [];
+    if(!s.settings) s.settings = {};
     delete s.roundsPatients;
 
     // Backfill any missing fields on existing patient records (from earlier versions of this file).
@@ -696,6 +746,267 @@
   document.getElementById("rounds-export-btn").addEventListener("click", exportRoundsPDF);
   document.getElementById("export-all-btn").addEventListener("click", exportAllPatients);
 
+  // ---- Pharmacist intervention log ----
+  // Each entry is captured where the work happens (Log buttons beside checklist items, IV→PO rows,
+  // the antibiotic line and tasks), pre-filled from the card, and kept in a log that survives
+  // discharge. One entry feeds the patient's daily note, the day summary and the monthly export.
+  var INT_TYPES = [
+    { id: "renal", t: "Renal dose adjustment", domain: "Safety", tpl: "Adjust {drug} for CrCl {crcl} mL/min: ___ → ___" },
+    { id: "start", t: "Start indicated therapy", domain: "Indication", tpl: "Start {drug} ___ (indication: ___)" },
+    { id: "stop", t: "Stop / de-escalate", domain: "Indication", tpl: "Stop / de-escalate {drug} — reason: ___" },
+    { id: "dose", t: "Dose change", domain: "Effectiveness / Safety", tpl: "Change {drug} ___ → ___ — reason: ___" },
+    { id: "ivpo", t: "IV → PO", domain: "Process", tpl: "Switch {drug} IV → PO: ___" },
+    { id: "interaction", t: "Drug interaction", domain: "Safety", tpl: "{drug} + ___ interaction — recommend ___" },
+    { id: "ade", t: "Adverse effect", domain: "Safety", tpl: "Adverse effect ___ attributed to {drug} — recommend ___" },
+    { id: "tdm", t: "TDM / levels", domain: "Effectiveness / Safety", tpl: "{drug} level ___ — recommend ___" },
+    { id: "allergy", t: "Allergy clarification", domain: "Safety", tpl: "Allergy clarified ({allergies}): ___ — recommend ___" },
+    { id: "medrec", t: "Med rec discrepancy", domain: "Process", tpl: "Med rec discrepancy — {drug}: ___ — recommend ___" },
+    { id: "monitoring", t: "Monitoring ordered", domain: "Safety", tpl: "Recommend monitoring for {drug}: ___" },
+    { id: "formulary", t: "Formulary / substitution", domain: "Access", tpl: "Substitute {drug} → ___ (formulary / availability)" },
+    { id: "education", t: "Patient education", domain: "Adherence", tpl: "Educated patient on {drug}: ___" },
+    { id: "other", t: "Other", domain: "Other", tpl: "{drug}: ___" },
+  ];
+  var INT_OUTCOMES = [
+    { id: "Accepted", t: "Accepted" }, { id: "Modified", t: "Accepted with change" },
+    { id: "Declined", t: "Not accepted" }, { id: "Pending", t: "Pending" },
+  ];
+  function intType(id){ return INT_TYPES.filter(function(t){ return t.id === id; })[0] || INT_TYPES[INT_TYPES.length - 1]; }
+  function intOutcomeLabel(id){ var o = INT_OUTCOMES.filter(function(x){ return x.id === id; })[0]; return o ? o.t : id; }
+
+  // Best first guess at the type from where the Log button was pressed; always changeable.
+  function intTypeForSource(src){
+    if(!src) return "other";
+    if(src === "renaldose") return "renal";
+    if(src === "medrec") return "medrec";
+    if(src === "vte") return "start";
+    if(src === "abx-appropriate") return "stop";
+    if(src.indexOf("ivpo-") === 0) return "ivpo";
+    if(src === "qtc-high" || src === "ac-bleed") return "interaction";
+    if(src === "af-doacdose" || src === "ac-dose" || src.indexOf("ivm-") === 0) return "dose";
+    if(src === "acs-ldl" || src === "ac-indication") return "monitoring";
+    if(src === "acs-pde5") return "education";
+    if(src === "cx-pending" || src === "abx-aso") return "stop";
+    if(/^(hfref|hfpef|acs|af)-/.test(src)) return "start";
+    return "other";
+  }
+  function logBtnHtml(pid, src, drug, taskId){
+    return '<button type="button" class="log-btn" title="Log a pharmacist intervention" data-log-pid="' + pid + '" data-log-src="' + escapeHtml(src || "") + '" data-log-drug="' + escapeHtml(drug || "") + '"' + (taskId ? ' data-log-task="' + taskId + '"' : '') + '>Log</button>';
+  }
+  function interventionsFor(pid){
+    return state.interventionLog.filter(function(e){ return e.pid === pid; })
+      .sort(function(a, b){ return b.ts.localeCompare(a.ts); });
+  }
+  // Local time stamp (YYYY-MM-DDTHH:MM:SS) so entries file under the local date, not UTC.
+  function localStamp(){ var d = new Date(); return todayStr() + 'T' + d.toTimeString().slice(0, 8); }
+  function hhmm(ts){ var d = new Date(ts); return isNaN(d) ? "" : d.toTimeString().slice(0, 5); }
+  // Chart-ready sentence, e.g. "Pharmacist recommendation (Dose change): Change apixaban 2.5 → 5 mg BID — only 1 criterion. Accepted by Dr K, 14:20."
+  function interventionSentence(e){
+    var out = intOutcomeLabel(e.outcome);
+    var who = e.prescriber ? " by " + e.prescriber : "";
+    return "Pharmacist recommendation (" + intType(e.type).t + "): " + e.rec.replace(/\s+$/, "").replace(/\.$/, "") + ". " +
+      (e.outcome === "Pending" ? "Outcome pending" : out + who) + ", " + hhmm(e.ts) + ".";
+  }
+
+  var intDraft = null;
+  function openInterventionModal(pid, src, drug, taskId, existingId){
+    var p = state.patients.find(function(x){ return x.id === pid; });
+    if(!p) return;
+    var existing = existingId ? state.interventionLog.filter(function(e){ return e.id === existingId; })[0] : null;
+    intDraft = existing ? JSON.parse(JSON.stringify(existing)) :
+      { id: uid(), pid: pid, src: src || "", taskId: taskId || "", type: intTypeForSource(src), drug: drug || "", outcome: "Accepted", rec: "" };
+    document.getElementById("int-title").textContent = (existing ? "Edit intervention — " : "Log intervention — ") + (p.name || "") + (p.room ? " · Rm " + p.room : "");
+    document.getElementById("int-drug").value = intDraft.drug;
+    document.getElementById("int-rec").value = existing ? existing.rec : fillTemplate(intDraft.type, p, intDraft.drug);
+    document.getElementById("int-prescriber").value = existing ? (existing.prescriber || "") : "";
+    document.getElementById("int-sig").value = existing ? (existing.significance || "") : "";
+    document.getElementById("int-min").value = existing ? (existing.minutes || "") : "";
+    document.getElementById("int-by").value = existing ? (existing.by || "") : (state.settings.logBy || "");
+    renderIntChips();
+    document.getElementById("int-modal").classList.add("open");
+    setTimeout(function(){ document.getElementById("int-rec").focus(); }, 50);
+  }
+  function fillTemplate(typeId, p, drug){
+    return intType(typeId).tpl.replace("{drug}", drug || "___").replace("{crcl}", p.crcl || "___").replace("{allergies}", p.allergies || "___");
+  }
+  function renderIntChips(){
+    document.getElementById("int-types").innerHTML = INT_TYPES.map(function(t){
+      return '<button type="button" class="int-chip' + (intDraft.type === t.id ? " on" : "") + '" data-int-type="' + t.id + '">' + escapeHtml(t.t) + '</button>';
+    }).join("");
+    document.getElementById("int-outcomes").innerHTML = INT_OUTCOMES.map(function(o){
+      return '<button type="button" class="int-chip' + (intDraft.outcome === o.id ? " on" : "") + '" data-int-outcome="' + o.id + '">' + escapeHtml(o.t) + '</button>';
+    }).join("");
+  }
+  document.getElementById("int-types").addEventListener("click", function(e){
+    var b = e.target.closest("[data-int-type]"); if(!b) return;
+    var p = state.patients.find(function(x){ return x.id === intDraft.pid; });
+    var recEl = document.getElementById("int-rec");
+    // Swap in the new template only if the current text is still an untouched template.
+    var untouched = !recEl.value.trim() || INT_TYPES.some(function(t){ return recEl.value === fillTemplate(t.id, p, document.getElementById("int-drug").value); });
+    intDraft.type = b.dataset.intType;
+    if(untouched) recEl.value = fillTemplate(intDraft.type, p, document.getElementById("int-drug").value);
+    renderIntChips();
+  });
+  // Typing the drug fills it into the recommendation while that is still the untouched template.
+  var intLastDrug = "";
+  document.getElementById("int-drug").addEventListener("focus", function(){ intLastDrug = this.value; });
+  document.getElementById("int-drug").addEventListener("input", function(){
+    if(!intDraft) return;
+    var p = state.patients.find(function(x){ return x.id === intDraft.pid; });
+    var recEl = document.getElementById("int-rec");
+    if(recEl.value === fillTemplate(intDraft.type, p, intLastDrug)) recEl.value = fillTemplate(intDraft.type, p, this.value);
+    intLastDrug = this.value;
+  });
+  document.getElementById("int-outcomes").addEventListener("click", function(e){
+    var b = e.target.closest("[data-int-outcome]"); if(!b) return;
+    intDraft.outcome = b.dataset.intOutcome; renderIntChips();
+  });
+  document.getElementById("int-cancel").addEventListener("click", function(){ document.getElementById("int-modal").classList.remove("open"); intDraft = null; });
+  document.getElementById("int-save").addEventListener("click", function(){
+    if(!intDraft) return;
+    var rec = document.getElementById("int-rec").value.trim();
+    if(!rec){ alert("Add the recommendation."); return; }
+    var p = state.patients.find(function(x){ return x.id === intDraft.pid; });
+    var existing = state.interventionLog.filter(function(e){ return e.id === intDraft.id; })[0];
+    var entry = existing || intDraft;
+    entry.type = intDraft.type; entry.outcome = intDraft.outcome;
+    entry.drug = document.getElementById("int-drug").value.trim();
+    entry.rec = rec;
+    entry.prescriber = document.getElementById("int-prescriber").value.trim();
+    entry.significance = document.getElementById("int-sig").value;
+    entry.minutes = document.getElementById("int-min").value;
+    entry.by = document.getElementById("int-by").value.trim();
+    if(entry.by) state.settings.logBy = entry.by;
+    if(!existing){
+      entry.ts = localStamp();
+      // Snapshot so the log still reads correctly after the patient is discharged from the list.
+      entry.patient = p ? p.name : ""; entry.room = p ? p.room : ""; entry.unit = p ? p.unit : "";
+      state.interventionLog.push(entry);
+    }
+    if(p) syncInterventionTask(p, entry);
+    saveState();
+    document.getElementById("int-modal").classList.remove("open");
+    intDraft = null;
+    openPatients[entry.pid] = true;
+    renderPatients();
+    renderInterventionPanel();
+  });
+  // Pending → a follow-up to check the outcome; any other outcome closes it.
+  function syncInterventionTask(p, e){
+    var src = "int-" + e.id;
+    var task = p.tasks.filter(function(t){ return t.sourceItem === src && !t.done; })[0];
+    if(e.outcome === "Pending" && !task){
+      p.tasks.push({ id: uid(), text: "Check outcome: " + e.rec, area: "Interventions", due: "", priority: "routine", done: false, sourceItem: src });
+    } else if(e.outcome !== "Pending" && task){
+      task.done = true;
+    }
+  }
+  function buildInterventionsSectionHtml(p){
+    var list = interventionsFor(p.id);
+    var rows = list.map(function(e){
+      var d = new Date(e.ts);
+      return '<div class="int-row">' +
+        '<div class="int-main"><div>' + escapeHtml(e.rec) + '</div>' +
+          '<div class="int-meta">' + escapeHtml(d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + " " + hhmm(e.ts) + " · " + intType(e.type).t + (e.prescriber ? " · " + e.prescriber : "") + (e.significance ? " · " + e.significance : "")) + '</div></div>' +
+        '<select data-int-quick-outcome="' + e.id + '" style="font-size:11px; padding:2px 4px;">' +
+          INT_OUTCOMES.map(function(o){ return '<option value="' + o.id + '"' + (e.outcome === o.id ? " selected" : "") + '>' + o.t + '</option>'; }).join("") +
+        '</select>' +
+        '<button type="button" class="btn small secondary" data-int-edit="' + p.id + '|' + e.id + '">Edit</button>' +
+        '<button class="del-task" data-int-del="' + e.id + '" title="Delete">×</button>' +
+      '</div>';
+    }).join("");
+    return '<div class="rounds-section"><div class="rounds-section-title">Pharmacist Interventions (' + list.length + ')</div>' +
+      (rows || '<div class="empty" style="padding:8px 0;">None logged yet — use a Log button beside any item, or the button below.</div>') +
+      '<button type="button" class="btn small secondary" style="margin-top:6px;" data-log-pid="' + p.id + '" data-log-src="" data-log-drug="">+ Log intervention</button>' +
+    '</div>';
+  }
+  document.addEventListener("click", function(e){
+    var b = e.target.closest("[data-log-pid]");
+    if(b){ e.stopPropagation(); openInterventionModal(b.dataset.logPid, b.dataset.logSrc, b.dataset.logDrug, b.dataset.logTask); return; }
+    var ed = e.target.closest("[data-int-edit]");
+    if(ed){ e.stopPropagation(); var parts = ed.dataset.intEdit.split("|"); openInterventionModal(parts[0], "", "", "", parts[1]); return; }
+    var del = e.target.closest("[data-int-del]");
+    if(del){
+      e.stopPropagation();
+      if(!confirm("Delete this intervention entry?")) return;
+      state.interventionLog = state.interventionLog.filter(function(x){ return x.id !== del.dataset.intDel; });
+      saveState(); renderPatients(); renderInterventionPanel();
+    }
+  }, true);
+  document.addEventListener("change", function(e){
+    var sel = e.target.closest("[data-int-quick-outcome]");
+    if(!sel) return;
+    var entry = state.interventionLog.filter(function(x){ return x.id === sel.dataset.intQuickOutcome; })[0];
+    if(!entry) return;
+    entry.outcome = sel.value;
+    var p = state.patients.find(function(x){ return x.id === entry.pid; });
+    if(p) syncInterventionTask(p, entry);
+    saveState(); openPatients[entry.pid] = true; renderPatients(); renderInterventionPanel();
+  }, true);
+
+  // ---- Intervention Log panel: day summary, counts, spreadsheet export ----
+  var intPanelRange = "today";
+  function intInRange(e){
+    var d = e.ts.slice(0, 10), t = todayStr();
+    if(intPanelRange === "today") return d === t;
+    if(intPanelRange === "7d") return (new Date(t) - new Date(d)) / 864e5 < 7;
+    if(intPanelRange === "month") return d.slice(0, 7) === t.slice(0, 7);
+    return true;
+  }
+  function renderInterventionPanel(){
+    var panel = document.getElementById("int-panel");
+    if(!panel || panel.style.display === "none") return;
+    var list = state.interventionLog.filter(intInRange).sort(function(a, b){ return a.ts.localeCompare(b.ts); });
+    var decided = list.filter(function(e){ return e.outcome !== "Pending"; });
+    var accepted = decided.filter(function(e){ return e.outcome === "Accepted" || e.outcome === "Modified"; });
+    var byType = {};
+    list.forEach(function(e){ var k = intType(e.type).t; byType[k] = (byType[k] || 0) + 1; });
+    var typeBits = Object.keys(byType).sort(function(a, b){ return byType[b] - byType[a]; }).map(function(k){ return escapeHtml(k) + " " + byType[k]; }).join(" · ");
+    panel.innerHTML =
+      '<div class="panel-title-row"><div class="panel-title">Intervention Log</div><div class="panel-toolbar">' +
+        '<select id="int-range">' + [["today", "Today"], ["7d", "Last 7 days"], ["month", "This month"], ["all", "All"]].map(function(r){ return '<option value="' + r[0] + '"' + (intPanelRange === r[0] ? " selected" : "") + '>' + r[1] + '</option>'; }).join("") + '</select>' +
+        '<button class="btn secondary small" id="int-copy">Copy Summary</button>' +
+        '<button class="btn secondary small" id="int-csv">Export Spreadsheet (CSV)</button>' +
+      '</div></div>' +
+      '<div style="font-size:12.5px; margin:4px 0 8px;"><strong>' + list.length + '</strong> interventions · accepted ' +
+        (decided.length ? Math.round(100 * accepted.length / decided.length) + "% (" + accepted.length + "/" + decided.length + ")" : "—") +
+        (list.length - decided.length ? " · " + (list.length - decided.length) + " pending" : "") +
+        (typeBits ? '<div class="int-meta" style="margin-top:3px;">' + typeBits + '</div>' : '') + '</div>' +
+      (list.length ? list.map(function(e){
+        return '<div class="int-row"><div class="int-main"><div><strong>' + escapeHtml((e.patient || "?") + (e.room ? " · Rm " + e.room : "")) + '</strong> — ' + escapeHtml(e.rec) + '</div>' +
+          '<div class="int-meta">' + escapeHtml(e.ts.slice(0, 10) + " " + hhmm(e.ts) + " · " + intType(e.type).t + (e.prescriber ? " · " + e.prescriber : "") + (e.by ? " · by " + e.by : "")) + '</div></div>' +
+          '<span class="int-badge ' + e.outcome + '">' + escapeHtml(intOutcomeLabel(e.outcome)) + '</span></div>';
+      }).join("") : '<div class="empty" style="padding:8px 0;">No interventions in this period.</div>');
+    document.getElementById("int-range").addEventListener("change", function(ev){ intPanelRange = ev.target.value; renderInterventionPanel(); });
+    document.getElementById("int-copy").addEventListener("click", function(){
+      var byPt = {};
+      list.forEach(function(e){ var k = (e.patient || "?") + (e.room ? " (Rm " + e.room + ")" : ""); (byPt[k] = byPt[k] || []).push(e); });
+      var text = "Pharmacist interventions — " + document.getElementById("int-range").selectedOptions[0].text + "\n" +
+        Object.keys(byPt).map(function(k){ return k + ":\n" + byPt[k].map(function(e){ return "  - " + interventionSentence(e); }).join("\n"); }).join("\n");
+      copyText(text, this);
+    });
+    document.getElementById("int-csv").addEventListener("click", function(){
+      var cols = ["Date", "Time", "Unit", "Room", "Patient (initials)", "Type", "Domain", "Drug", "Recommendation", "Outcome", "Prescriber/team", "Significance", "Minutes", "Entered by"];
+      var q = function(v){ v = String(v == null ? "" : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+      var rows = list.map(function(e){ return [e.ts.slice(0, 10), hhmm(e.ts), UNIT_LABELS[e.unit] || e.unit || "", e.room, e.patient, intType(e.type).t, intType(e.type).domain, e.drug, e.rec, intOutcomeLabel(e.outcome), e.prescriber, e.significance, e.minutes, e.by].map(q).join(","); });
+      var blob = new Blob(["\ufeff" + [cols.join(",")].concat(rows).join("\n")], { type: "text/csv" });
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "pharmacist-interventions-" + intPanelRange + "-" + todayStr() + ".csv";
+      document.body.appendChild(a); a.click(); a.remove();
+    });
+  }
+  function copyText(text, btn){
+    var done = function(){ if(btn){ var t = btn.textContent; btn.textContent = "Copied ✓"; setTimeout(function(){ btn.textContent = t; }, 1500); } };
+    if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(text).then(done, function(){ fallback(); }); }
+    else fallback();
+    function fallback(){ var ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select(); try{ document.execCommand("copy"); done(); }catch(e){} ta.remove(); }
+  }
+  document.getElementById("int-panel-btn").addEventListener("click", function(){
+    var panel = document.getElementById("int-panel");
+    panel.style.display = panel.style.display === "none" ? "block" : "none";
+    renderInterventionPanel();
+  });
+
   // ---- Backup / restore ----
   // Patients live only in this browser's storage. Back Up saves everything to a JSON file
   // (initials only — no identifiers are collected); Restore replaces the list from such a file.
@@ -1022,6 +1333,7 @@
       ]) +
       '<div class="rounds-head-row">' +
         idTextField("Antibiotics", "workupIdAbx", "e.g. empiric CTX 1 g IV q24h") +
+        '<div class="rounds-field" style="align-self:flex-end;">' + logBtnHtml(p.id, "abx-appropriate", p.workupIdAbx || "antibiotic") + '</div>' +
         '<div class="rounds-field"><label>Start</label><input type="date" value="' + escapeHtml(p.workupIdAbxStart) + '" data-field="workupIdAbxStart" data-pid="' + p.id + '"></div>' +
         '<div class="rounds-field"><label>ASO / Stop</label><input type="date" value="' + escapeHtml(p.abxStopDate) + '" data-field="abxStopDate" data-pid="' + p.id + '"></div>' +
       '</div>' +
@@ -1086,6 +1398,7 @@
       (showHint ? '<span class="prev-hint" data-carry-item="' + pid + '|' + item.id + '" title="Checked on a previous day — click to confirm for today">✓ prior</span>' : '') +
       '<input type="text" class="item-note-input' + (item.unit ? ' item-dose-input' : '') + '" placeholder="' + escapeHtml(notePlaceholder) + '" value="' + escapeHtml(noteVal) + '" data-item-note="' + pid + '|' + item.id + '">' +
       (item.unit ? '<span class="item-note-unit">' + escapeHtml(item.unit) + '</span>' : '') +
+      logBtnHtml(pid, item.id, item.unit ? item.t : noteVal) +
     '</div>';
   }
 
@@ -1098,6 +1411,7 @@
         '</select></div>' +
         (isOther ? '<div class="rounds-field"><label>Specify</label><input type="text" value="' + escapeHtml(r.otherText) + '" data-ivpo-field="otherText" data-pid="' + p.id + '" data-rid="' + r.id + '" style="width:140px;"></div>' : '') +
         '<div class="rounds-field" style="flex:1; min-width:160px;"><label>Comment</label><input type="text" value="' + escapeHtml(r.note) + '" data-ivpo-field="note" data-pid="' + p.id + '" data-rid="' + r.id + '" placeholder="e.g. tolerating diet, switch when NGT out" style="width:100%;"></div>' +
+        logBtnHtml(p.id, "ivpo-" + r.id, r.drugClass === "Other" ? (r.otherText || "") : r.drugClass) +
         '<button type="button" class="btn small danger" data-ivpo-remove="' + p.id + '|' + r.id + '">×</button>' +
       '</div>';
     }).join("");
@@ -1142,6 +1456,7 @@
         (t.priority === "urgent" ? ' <span class="task-priority urgent">Urgent</span>' : '') +
       '</div>' +
       '<div class="task-due ' + dueCls + '">' + formatDue(t.due) + '</div>' +
+      logBtnHtml(pid, t.sourceItem || ("task-" + t.id), "", t.id) +
       '<button class="del-task" data-pid="' + pid + '" data-tid="' + t.id + '" title="Delete">×</button>' +
     '</div>';
   }
@@ -1446,6 +1761,7 @@
             '<button class="btn small" data-add-task="' + p.id + '">+ Add</button>' +
           '</div>' +
         '</div>' +
+        buildInterventionsSectionHtml(p) +
         '<div class="rounds-footer-row">' +
           '<button class="btn small secondary" data-daily-note-copy="' + p.id + '">Copy Daily Note</button>' +
           '<button class="btn small secondary" data-add-followups="' + p.id + '">Add Follow-Ups for Unchecked</button>' +
@@ -2031,6 +2347,8 @@
     });
     if(p.allergies) out.push("Allergies: " + p.allergies);
     out.push("Core Review: " + coreLines.join(", "));
+    var todaysInts = interventionsFor(p.id).filter(function(e){ return e.ts.slice(0, 10) === todayStr(); });
+    if(todaysInts.length) out.push("Pharmacist interventions: " + todaysInts.map(interventionSentence).join(" "));
 
     if(p.ivpoRows && p.ivpoRows.length){
       var ivpoBits = p.ivpoRows.map(function(r){

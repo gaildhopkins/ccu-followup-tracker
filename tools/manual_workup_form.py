@@ -286,6 +286,14 @@ def build(path):
     f.section('Follow-Up Tasks', 110)
     f.table(['Task', 'Due', 'Priority (routine / urgent)', 'Done'], [.55, .15, .2, .1], 6)
 
+    # Pharmacist intervention log (same fields as the tracker's Log pop-up)
+    f.section('Pharmacist Interventions', 200)
+    c.setFont('Sans', 6.5); c.setFillColor(GREY)
+    c.drawString(M, f.y - 2, 'Type: renal dose · start · stop/de-escalate · dose change · IV→PO · interaction · adverse effect · TDM · allergy · med rec · monitoring · formulary · education · other')
+    c.drawString(M, f.y - 10, 'Outcome: A = accepted · AC = accepted with change · NA = not accepted · P = pending (follow up)')
+    f.y -= 16
+    f.table(['Date / time', 'Type', 'Drug', 'Recommendation', 'Outcome', 'Prescriber'], [.11, .13, .13, .4, .09, .14], 8, rowh=18)
+
     # Daily follow-up log
     f.section('Daily Follow-Up Log (one column per day)', 430)
     days = 6
