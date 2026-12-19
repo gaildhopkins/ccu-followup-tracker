@@ -162,6 +162,10 @@ def build(path):
     f.row([('f', 'Initials', .18), ('f', 'Room / Bed', .18), ('f', 'Age', .12), ('f', 'Admit date', .2),
            ('c', 'Unit', .32, ['CCU', 'Floor — IM MD', 'Floor — Hosp.'])])
     f.row([('f', 'Diagnosis / RFA', .52), ('f', 'EF %', .14), ('f', 'A1C', .14), ('f', 'CrCl (mL/min)', .2)])
+    f.row([('c', 'Sex', .16, ['M', 'F']), ('f', 'Weight (kg)', .18), ('f', 'Allergies / intolerances (reaction)', .66)])
+    c.setFont('Sans', 6.3); c.setFillColor(GREY)
+    c.drawString(M, f.y - 2, 'CrCl (Cockcroft-Gault, Cr in µmol/L) = (140 − age) × weight × 1.23 (men) or 1.04 (women) ÷ Cr')
+    f.y -= 12
     f.lines('Past Medical History', 2)
 
     # Infusions
@@ -197,27 +201,33 @@ def build(path):
 
     f.section('CV', 150)
     f.row([('f', 'General', .34), ('f', 'Rhythm', .22), ('f', 'BP', .16), ('c', 'Edema', .28, ['None', '1+', '2+', '3+'])])
-    f.row([('f', 'TnI', .25), ('f', 'LDL', .25), ('f', 'Lactate', .25), ('f', 'BNP', .25)])
-    f.row([('f', 'Angio', .34), ('f', 'Echo', .33), ('f', 'ECG', .33)])
+    f.row([('f', 'TnI', .18), ('f', 'LDL', .16), ('f', 'Lactate', .16), ('f', 'BNP', .18), ('f', 'K⁺', .16), ('f', 'Mg²⁺', .16)])
+    f.row([('f', 'Angio', .3), ('f', 'Echo', .27), ('f', 'ECG', .25), ('f', 'QTc (ms)', .18)])
+    c.setFont('Sans', 6.3); c.setFillColor(HexColor('#C00000'))
+    c.drawString(M, f.y - 2, 'QTc > 500 ms: review QT-prolonging drugs, K⁺ and Mg²⁺ (urgent follow-up).')
+    f.y -= 12
     conds = [
-        ('HFrEF (EF ≤40%)', None, [('ARNI / ACEi / ARB', 'continued, held or CI — document why'), ('BB', None), ('MRA', 'EF ≤40% + HF or DM'), ('SGLT2i', None)]),
-        ('HFpEF (EF >40%, HF)', None, [('SGLT2i', None), ('MRA if applicable', None)]),
-        ('Atrial fibrillation', None, [('OAC indicated & renal-dosed', 'assess bleeding risk (HAS-BLED)'), ('Rate / rhythm plan clear', None)]),
-        ('ACS', 'EF < 40%?', [('ASA', None), ('P2Y12 inhibitor', None), ('High-intensity statin', None), ('ACEi/ARB', 'per EF'), ('BB', 'per EF'), ('MRA', 'only if EF < 40%')]),
+        ('HFrEF (≤40%; ESC 2026 <50%)', None, [('ARNI / ACEi / ARB', 'continued, held or CI — document why'), ('BB', None), ('MRA', 'EF ≤40% + HF or DM'), ('SGLT2i', None)]),
+        ('HFpEF (EF >40%, HF)', None, [('SGLT2i', None), ('MRA', 'spironolactone, eplerenone or finerenone'), ('GLP-1 RA if obese', 'EF ≥45% and BMI ≥30')]),
+        ('Atrial fibrillation', None, [('CHADS-65 applied', 'age ≥65 or any CHADS₂ factor → OAC'), ('OAC indicated & renal-dosed', 'assess bleeding risk (HAS-BLED)'), ('DOAC dose criteria checked', 'apixaban 2.5 mg only if 2 of: ≥80 y, ≤60 kg, SCr ≥133'), ('Rate / rhythm plan clear', None)]),
+        ('ACS', 'EF < 40%?', [('ASA', None), ('P2Y12 inhibitor', None), ('High-intensity statin', None), ('ACEi/ARB', 'per EF'), ('BB', 'per EF'), ('MRA', 'only if EF < 40%'), ('PPI if high GI-bleed risk', 'pantoprazole if on clopidogrel'), ('LDL-C recheck 4–8 wk', 'add-on if ≥1.8 (CCS); ESC/ACC <1.4'), ('PDE5i / nitrate counselling', None)]),
+        ('Anticoagulation (any indication)', None, [('Indication & duration documented', None), ('Dose: weight, CrCl & age', 'heparin band, LMWH renal, DOAC criteria'), ('Bleeding risk & interactions', 'antiplatelets, NSAIDs, CYP3A4/P-gp')]),
     ]
-    f.need(120)
-    top = f.y; low = top
-    for i, (title, extra, items) in enumerate(conds):
-        x = M + i * colw
-        c.setFont('SansB', 7.2); c.setFillColor(DARK); c.drawString(x, top - 7, title)
-        y = top - 18
-        y_end = f.choice(x, y, 'Present?', ['Y', 'N'])
-        y -= 11
-        if extra:
-            f.choice(x, y, extra, ['Y', 'N']); y -= 11
-        y = f.checks(x, y - 2, items, colw)
-        low = min(low, y)
-    f.y = low
+    colw3 = CW / 3
+    for start in (0, 3):
+        f.need(150)
+        top = f.y; low = top
+        for i, (title, extra, items) in enumerate(conds[start:start + 3]):
+            x = M + i * colw3
+            c.setFont('SansB', 7.2); c.setFillColor(DARK); c.drawString(x, top - 7, title)
+            y = top - 18
+            f.choice(x, y, 'Present?', ['Y', 'N'])
+            y -= 11
+            if extra:
+                f.choice(x, y, extra, ['Y', 'N']); y -= 11
+            y = f.checks(x, y - 2, items, colw3)
+            low = min(low, y)
+        f.y = low - 4
 
     f.section('Resp')
     f.row([('f', 'General', .3), ('c', 'Mode', .7, ['RA', 'NP', 'Oxymask', 'Optiflow', 'CPAP', 'BiPAP', 'IMV'])])
@@ -266,6 +276,7 @@ def build(path):
                               ('Renal dosing verified', 'adjust for current CrCl'),
                               ('Antibiotic spectrum / indication still appropriate (if on antibiotics)', 'de-escalate per culture results')], CW)
     f.y = y
+    f.need(85)
     f.sub('IV → PO conversion')
     f.table(['Drug / class', 'Comment (e.g. tolerating diet, switch when NGT out)'], [.4, .6], 3)
     c.setFont('Sans', 6.3); c.setFillColor(GREY)

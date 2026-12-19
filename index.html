@@ -138,6 +138,7 @@
   .rounds-section{margin-top:12px; border-top:1px solid var(--border-soft); padding-top:10px;}
   .rounds-section-title{font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.5px; color:var(--text-dim); margin-bottom:4px;}
   .iv-groups-row{display:grid; grid-template-columns:repeat(4, 1fr); column-gap:14px;}
+  .iv-groups-row.cv-five{grid-template-columns:repeat(3, 1fr); row-gap:10px;}
   .iv-groups-row .rounds-item{flex-wrap:nowrap; align-items:center; gap:6px;}
   .iv-groups-row .rounds-item label{min-width:0; flex:1 1 auto;}
   .iv-groups-row .item-note-input{margin-left:0; width:110px; flex-shrink:0;}
@@ -248,10 +249,13 @@
         <div class="panel-toolbar">
           <button class="btn secondary small" id="rounds-export-btn">Print Today's Rounds</button>
           <button class="btn secondary small" id="export-all-btn">Full Detail Export (All)</button>
+          <button class="btn secondary small" id="backup-btn" title="Save all patients to a file on this device">Back Up</button>
+          <button class="btn secondary small" id="restore-btn" title="Replace the list with a saved backup file">Restore</button>
+          <input type="file" id="restore-file" accept=".json,application/json" style="display:none;">
         </div>
       </div>
       <div class="add-patient-row">
-        <input type="text" id="rp-name" placeholder="Name / Initials" style="flex:2; min-width:130px;">
+        <input type="text" id="rp-name" placeholder="Initials only (no names)" style="flex:2; min-width:130px;">
         <input type="text" id="rp-room" placeholder="Room / Bed" style="flex:1; min-width:90px;">
         <input type="number" id="rp-age" placeholder="Age" style="flex:0.6; min-width:70px;">
         <input type="text" id="rp-dx" placeholder="Diagnosis / RFA" style="flex:2; min-width:150px;">
@@ -335,6 +339,10 @@
       if(!p.tasks) p.tasks = [];
       if(!p.focus) p.focus = {};
       if(p.crcl === undefined) p.crcl = "";
+      if(p.sex === undefined) p.sex = "";
+      if(p.weight === undefined) p.weight = "";
+      if(p.allergies === undefined) p.allergies = "";
+      if(p.crclAuto === undefined) p.crclAuto = false;
       if(p.tdmAgent === undefined) p.tdmAgent = "";
       if(p.tdmLevel === undefined) p.tdmLevel = "";
       if(p.tdmNextTrough === undefined) p.tdmNextTrough = "";
@@ -376,6 +384,7 @@
         "workupNeuroGeneral", "workupNeuroRass", "workupNeuroGcs", "workupNeuroLimb", "workupNeuroImaging", "workupNeuroPlan",
         "workupCvGeneral", "workupCvRhythm", "workupCvBp", "workupCvEdemaGrade",
         "workupCvTni", "workupCvBnp", "workupCvLdl", "workupCvLactate", "workupCvEcho", "workupCvEcg", "workupCvAngio",
+        "workupCvK", "workupCvMg", "workupCvQtc",
         "workupRespGeneral", "workupRespCxr", "workupRespChestCt", "workupRespChestTube",
         "workupGiGeneral", "workupGiBowelMovement", "workupGiBowelMovementDate", "workupGiFms", "workupGiRoute", "workupGiLabs", "workupGiImaging",
         "workupGuGeneral", "workupGuBaselineCr", "workupGuUrineOutput", "workupGuBalance", "workupGuCurrentCr", "workupGuImaging",
@@ -439,6 +448,7 @@
       if(p.cvHasAf === undefined){
         p.cvHasAf = (!!(p.focus && p.focus.af) || hadCheckedAny(["af-oac", "af-rate"])) ? "Y" : "";
       }
+      if(p.cvHasAnticoag === undefined) p.cvHasAnticoag = "";
       if(p.cvHasAcs === undefined){
         p.cvHasAcs = (!!(p.focus && p.focus.acs) || hadCheckedAny(["acs-asa", "acs-p2y12", "acs-statin", "acs-ace", "acs-bb"])) ? "Y" : "";
       }
@@ -521,7 +531,7 @@
   // AF checklist — only the conditions actually present are visible.
   var CV_CONDITION_OPTIONS = ["", "Y", "N"];
   var CV_CHECK_GROUPS = [
-    { label: "HFrEF (EF ≤40%)", shortLabel: "HFrEF", toggleField: "cvHasHfref", items: [
+    { label: "HFrEF (≤40%; ESC 2026 <50%)", shortLabel: "HFrEF", toggleField: "cvHasHfref", items: [
       { id: "hfref-arni", t: "ARNI / ACEi / ARB", n: "Continued, held, or contraindicated — document why" },
       { id: "hfref-bb", t: "BB" },
       { id: "hfref-mra", t: "MRA", n: "EF ≤40% + HF or DM" },
@@ -529,10 +539,13 @@
     ]},
     { label: "HFpEF (EF >40%, HF)", shortLabel: "HFpEF", toggleField: "cvHasHfpef", items: [
       { id: "hfpef-sglt2", t: "SGLT2i" },
-      { id: "hfpef-mra", t: "MRA if applicable" },
+      { id: "hfpef-mra", t: "MRA", n: "Spironolactone, eplerenone or finerenone (CCS 2025 Strong)" },
+      { id: "hfpef-glp1", t: "GLP-1 RA if obese", n: "EF ≥45% and BMI ≥30 — semaglutide or tirzepatide" },
     ]},
     { label: "Atrial Fibrillation", shortLabel: "AF", toggleField: "cvHasAf", items: [
+      { id: "af-chads65", t: "CHADS-65 applied", n: "Age ≥65 or any CHADS₂ factor → OAC" },
       { id: "af-oac", t: "Anticoagulation indicated & renal-dosed", n: "Assess bleeding risk (HAS-BLED or equivalent)" },
+      { id: "af-doacdose", t: "DOAC dose criteria checked", n: "Apixaban 2.5 mg only if 2 of: age ≥80, wt ≤60 kg, SCr ≥133" },
       { id: "af-rate", t: "Rate / rhythm control plan clear" },
     ]},
     // EF < 40%? gate determines whether MRA is added to the bottom of the standard ACS med list.
@@ -543,6 +556,14 @@
       { id: "acs-ace", t: "ACEi/ARB", n: "Per EF" },
       { id: "acs-bb", t: "BB", n: "Per EF" },
       { id: "acs-mra", t: "MRA", n: "EF <40%", showIf: function(p){ return p.cvAcsEfLt40 === "Y"; } },
+      { id: "acs-ppi", t: "PPI if high GI-bleed risk", n: "Pantoprazole if on clopidogrel" },
+      { id: "acs-ldl", t: "LDL-C recheck 4–8 wk booked", n: "Add ezetimibe ± PCSK9i if ≥1.8 (CCS); ESC/ACC <1.4" },
+      { id: "acs-pde5", t: "PDE5i / nitrate counselling", n: "No NTG within 24 h sildenafil/vardenafil, 48 h tadalafil" },
+    ]},
+    { label: "Anticoagulation (any indication)", shortLabel: "Anticoag", toggleField: "cvHasAnticoag", items: [
+      { id: "ac-indication", t: "Indication & duration documented" },
+      { id: "ac-dose", t: "Dose checked for weight, CrCl & age", n: "Heparin weight band, LMWH renal adjustment, DOAC criteria" },
+      { id: "ac-bleed", t: "Bleeding risk & interactions reviewed", n: "Antiplatelets, NSAIDs, CYP3A4/P-gp; PPI if indicated" },
     ]},
   ];
 
@@ -576,9 +597,12 @@
     { label: "LDL", field: "workupCvLdl" },
     { label: "Lactate", field: "workupCvLactate" },
     { label: "BNP", field: "workupCvBnp" },
+    { label: "K", field: "workupCvK", width: "70px" },
+    { label: "Mg", field: "workupCvMg", width: "70px" },
     { label: "Angio", field: "workupCvAngio" },
     { label: "Echo", field: "workupCvEcho" },
     { label: "ECG", field: "workupCvEcg" },
+    { label: "QTc", field: "workupCvQtc", width: "80px", placeholder: "ms" },
   ];
   var WORKUP_NEURO_FIELDS = [
     { label: "General", field: "workupNeuroGeneral" },
@@ -672,6 +696,40 @@
   document.getElementById("rounds-export-btn").addEventListener("click", exportRoundsPDF);
   document.getElementById("export-all-btn").addEventListener("click", exportAllPatients);
 
+  // ---- Backup / restore ----
+  // Patients live only in this browser's storage. Back Up saves everything to a JSON file
+  // (initials only — no identifiers are collected); Restore replaces the list from such a file.
+  document.getElementById("backup-btn").addEventListener("click", function(){
+    var stamp = new Date().toISOString().slice(0, 10);
+    var payload = { app: "ccu-tracker", version: 1, exportedAt: new Date().toISOString(), state: state };
+    var blob = new Blob([JSON.stringify(payload, null, 1)], { type: "application/json" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "ccu-tracker-backup-" + stamp + ".json";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
+  });
+  document.getElementById("restore-btn").addEventListener("click", function(){ document.getElementById("restore-file").click(); });
+  document.getElementById("restore-file").addEventListener("change", function(e){
+    var file = e.target.files && e.target.files[0];
+    if(!file) return;
+    var reader = new FileReader();
+    reader.onload = function(){
+      try{
+        var data = JSON.parse(reader.result);
+        var incoming = data && data.app === "ccu-tracker" && data.state && data.state.patients ? data.state : null;
+        if(!incoming){ alert("This file is not a CCU Tracker backup."); return; }
+        var msg = "Replace the current list (" + state.patients.length + " patients) with the backup from " +
+          (data.exportedAt ? new Date(data.exportedAt).toLocaleString() : "an unknown date") + " (" + incoming.patients.length + " patients)?";
+        if(!confirm(msg)) return;
+        localStorage.setItem(STORE_KEY, JSON.stringify(incoming));
+        location.reload();
+      }catch(err){ alert("Could not read the backup file: " + err.message); }
+      finally{ e.target.value = ""; }
+    };
+    reader.readAsText(file);
+  });
+
   function addPatient(){
     var nameEl = document.getElementById("rp-name");
     var roomEl = document.getElementById("rp-room");
@@ -692,7 +750,7 @@
       workupNeuroGeneral: "", workupNeuroRass: "", workupNeuroGcs: "", workupNeuroLimb: "", workupNeuroImaging: "", workupNeuroPlan: "",
       workupCvGeneral: "", workupCvRhythm: "", workupCvBp: "", workupCvEdemaGrade: "",
       workupCvTni: "", workupCvBnp: "", workupCvLdl: "", workupCvLactate: "", workupCvEcho: "", workupCvEcg: "", workupCvAngio: "",
-      cvHasHfref: "", cvHasHfpef: "", cvHasAf: "", cvHasAcs: "", cvAcsEfLt40: "",
+      cvHasHfref: "", cvHasHfpef: "", cvHasAf: "", cvHasAcs: "", cvAcsEfLt40: "", cvHasAnticoag: "", sex: "", weight: "", allergies: "", crclAuto: false,
       workupRespGeneral: "", workupRespCxr: "", workupRespChestCt: "", workupRespChestTube: "",
       workupGiGeneral: "", workupGiBowelMovement: "", workupGiBowelMovementDate: "", workupGiFms: "", workupGiRoute: "", workupGiLabs: "", workupGiImaging: "",
       workupGuGeneral: "", workupGuBaselineCr: "", workupGuUrineOutput: "", workupGuBalance: "", workupGuCurrentCr: "", workupGuImaging: "",
@@ -719,8 +777,28 @@
     var p = state.patients.find(function(p){ return p.id === pid; });
     if(!p) return;
     p[field] = value;
+    // CrCl: calculated by Cockcroft-Gault from age, actual weight, sex and current Cr (µmol/L)
+    // unless typed in by hand. A typed value is kept; clearing it switches back to the calculation.
+    if(field === "crcl"){
+      p.crclAuto = false;
+      if(!String(value).trim()) refreshAutoCrcl(p);
+    } else if(["age", "weight", "sex", "workupGuCurrentCr"].indexOf(field) !== -1 && (p.crclAuto || !p.crcl)){
+      refreshAutoCrcl(p);
+    }
     saveState();
   }
+  function cockcroftGault(p){
+    var age = parseFloat(p.age), wt = parseFloat(p.weight), cr = parseFloat(p.workupGuCurrentCr);
+    if(!(age > 0) || !(wt > 0) || !(cr > 0) || (p.sex !== "M" && p.sex !== "F")) return null;
+    return Math.round((140 - age) * wt * (p.sex === "M" ? 1.23 : 1.04) / cr);
+  }
+  function refreshAutoCrcl(p){
+    var v = cockcroftGault(p);
+    if(v === null){ if(p.crclAuto) { p.crcl = ""; p.crclAuto = false; } return; }
+    p.crcl = String(v);
+    p.crclAuto = true;
+  }
+  function qtcValue(p){ var v = parseFloat(p.workupCvQtc); return isNaN(v) ? 0 : v; }
 
   // Natural/numeric-aware room sort so "2" < "10" and "12A" sorts sensibly; blank rooms sort last.
   function naturalRoomCompare(a, b){
@@ -885,9 +963,10 @@
 
     html += '<div class="workup-subtitle">CV</div>' +
       workupFieldsRowHtml(p, WORKUP_CV_FIELDS.slice(0, 4)) +
-      workupFieldsRowHtml(p, WORKUP_CV_FIELDS.slice(4, 8)) +
-      workupFieldsRowHtml(p, WORKUP_CV_FIELDS.slice(8)) +
-      '<div class="iv-groups-row" style="margin-top:6px;">' +
+      workupFieldsRowHtml(p, WORKUP_CV_FIELDS.slice(4, 10)) +
+      workupFieldsRowHtml(p, WORKUP_CV_FIELDS.slice(10)) +
+      (qtcValue(p) > 500 ? '<div class="empty" style="padding:2px 0; color:var(--red); font-weight:700;">⚠ QTc > 500 ms — review QT-prolonging drugs, K⁺ and Mg²⁺</div>' : '') +
+      '<div class="iv-groups-row cv-five" style="margin-top:6px;">' +
         CV_CHECK_GROUPS.map(function(g){
           var has = p[g.toggleField] === "Y";
           var extraFieldHtml = "";
@@ -1144,6 +1223,11 @@
       added++;
     });
 
+    if(qtcValue(p) > 500 && openSourceIds.indexOf("qtc-high") === -1){
+      p.tasks.push({ id: uid(), text: "QTc " + p.workupCvQtc + " ms — review QT-prolonging drugs, K⁺/Mg²⁺", area: "CV", due: "", priority: "urgent", done: false, sourceItem: "qtc-high" });
+      added++;
+    }
+
     if(p.workupIdCxPending === "Y"){
       var cxSourceId = "cx-pending";
       if(openSourceIds.indexOf(cxSourceId) === -1){
@@ -1342,7 +1426,14 @@
             UNIT_ORDER.map(function(u){ return '<option value="' + u + '"' + (p.unit === u ? " selected" : "") + '>' + UNIT_LABELS[u] + '</option>'; }).join("") +
           '</select></div>' +
           '<div class="rounds-field"><label>A1C</label><input type="text" value="' + escapeHtml(p.a1cLevel) + '" data-field="a1cLevel" data-pid="' + p.id + '" style="width:65px;"></div>' +
-          '<div class="rounds-field"><label>CrCl</label><input type="text" value="' + escapeHtml(p.crcl) + '" data-field="crcl" data-pid="' + p.id + '" placeholder="mL/min" style="width:75px;"></div>' +
+          '<div class="rounds-field"><label>CrCl' + (p.crclAuto && p.crcl ? ' <span style="text-transform:none; font-weight:400;">(C-G)</span>' : '') + '</label><input type="text" value="' + escapeHtml(p.crcl) + '" data-field="crcl" data-pid="' + p.id + '" placeholder="mL/min" style="width:75px;"></div>' +
+        '</div>' +
+        '<div class="rounds-head-row">' +
+          '<div class="rounds-field"><label>Sex</label><select data-field="sex" data-pid="' + p.id + '">' +
+            ["", "M", "F"].map(function(o){ return '<option value="' + o + '"' + (p.sex === o ? " selected" : "") + '>' + (o || "—") + '</option>'; }).join("") +
+          '</select></div>' +
+          '<div class="rounds-field"><label>Weight (kg)</label><input type="number" value="' + escapeHtml(p.weight) + '" data-field="weight" data-pid="' + p.id + '" style="width:80px;"></div>' +
+          '<div class="rounds-field" style="flex:1; min-width:240px;"><label>Allergies / intolerances</label><input type="text" value="' + escapeHtml(p.allergies) + '" data-field="allergies" data-pid="' + p.id + '" placeholder="e.g. PCN — rash; NKDA" style="width:100%;' + (p.allergies && !/^nkda$/i.test(p.allergies.trim()) ? ' border-color:var(--red);' : '') + '"></div>' +
         '</div>' +
         buildWorkupSectionHtml(p) +
         buildBarriersSectionHtml(p) +
@@ -1656,6 +1747,8 @@
     if(p.age) metaBits.push("Age " + p.age);
     if(p.dx) metaBits.push(p.dx);
     if(p.ef) metaBits.push("EF " + p.ef + "%");
+    if(p.weight) metaBits.push("Wt " + p.weight + " kg");
+    if(p.allergies) metaBits.push("Allergies: " + p.allergies);
     if(metaBits.length) html += '<div class="print-patient-room">' + escapeHtml(metaBits.join(" · ")) + '</div>';
     html += '</div>';
 
@@ -1771,6 +1864,11 @@
     function push(title, lines){ sections.push({ title: title, lines: lines }); }
 
     push(null, p.dx ? ["A: " + p.dx] : []);
+    var ptLines = [];
+    if(p.allergies) ptLines.push("Allergies: " + p.allergies);
+    if(p.weight) ptLines.push("Wt " + p.weight + " kg");
+    if(p.crcl) ptLines.push("CrCl " + p.crcl + (p.crclAuto ? " (C-G)" : ""));
+    push(null, ptLines);
 
     push("Hx", p.workupPmh ? [p.workupPmh] : []);
 
@@ -1931,6 +2029,7 @@
       var note = p.itemNotes[item.id];
       return (checked ? "✓ " : "☐ ") + item.t + (note ? " — " + note : "");
     });
+    if(p.allergies) out.push("Allergies: " + p.allergies);
     out.push("Core Review: " + coreLines.join(", "));
 
     if(p.ivpoRows && p.ivpoRows.length){
@@ -2094,6 +2193,7 @@
     var crclCell = p.crcl ? escapeHtml(p.crcl) : "—";
     var dxCell = escapeHtml(p.dx || "—") + (p.ef ? ' <span class="print-dim">(EF ' + escapeHtml(p.ef) + '%)</span>' : '');
     var dxExtra = [];
+    if(p.allergies) dxExtra.push("<strong>Allergies:</strong> " + escapeHtml(p.allergies));
     if(p.workupPmh) dxExtra.push("PMH: " + escapeHtml(p.workupPmh));
     if(dxExtra.length) dxCell += '<div class="print-dim" style="margin-top:2px;">' + dxExtra.join('<br>') + '</div>';
     var focusParts = monitoringLines(p).map(function(l){ return "<div><strong>" + escapeHtml(l.label) + ":</strong> " + escapeHtml(l.value) + "</div>"; });
